@@ -1,5 +1,10 @@
 # HUD Fade
 
+## 1.7.1
+
+- With WIM (WoW Instant Messenger) installed, the HUD now hides when you're idle. WIM keeps an invisible helper frame in the game's list of windows that close with Escape, so HUD Fade always saw a window open. Helper frames like it no longer count as open windows, whichever addon adds them.
+- WIM's whisper windows count as chat, like the chat box: typing in one keeps the HUD up, while one left open doesn't.
+
 ## 1.7.0
 
 - New **Other elements** section on the Elements page, for parts of your UI that aren't listed above it. With TomTom installed it starts with rows for the **TomTom arrow** and **TomTom coordinates**, so the arrow can come back while your mouse is over it, or stay visible, while the rest of the HUD is hidden.

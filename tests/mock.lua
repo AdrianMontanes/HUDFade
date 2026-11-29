@@ -721,6 +721,52 @@ check("and the UI is back after the dialogue", UIParent.alpha == 1)
 step(5)
 check("until the idle time", UIParent.alpha == 0)
 
+-- Helper frames addons add to the Escape list. WIM's has no parent and no size and is always shown; its own
+-- IsShown says whether a whisper window is open.
+local wim = CreateFrame("Frame", "WIM_SpecialWindowMonitor")
+function wim:GetParent() return nil end
+function wim:GetWidth() return 0 end
+function wim:GetHeight() return 0 end
+local whisperOpen = false
+function wim:IsShown() return whisperOpen and 1 or nil end
+table.insert(UISpecialFrames, "WIM_SpecialWindowMonitor")
+step(0.5)
+check("WIM's helper frame is not a window", UIParent.alpha == 0)
+whisperOpen = true
+step(0.5)
+check("a WIM whisper window is chat, so it leaves the HUD hidden too", UIParent.alpha == 0)
+whisperOpen = false
+
+-- EllesmereUI's helper sits under UIParent with no size, shown only while one of its windows is open
+local euiProxy = CreateFrame("Frame", "EllesmereUI_EscapeProxy", UIParent)
+function euiProxy:GetWidth() return 0 end
+function euiProxy:GetHeight() return 0 end
+euiProxy:Hide()
+table.insert(UISpecialFrames, "EllesmereUI_EscapeProxy")
+step(0.5)
+check("EllesmereUI's helper, hidden, leaves the HUD hidden", UIParent.alpha == 0)
+euiProxy:Show()
+step(0.5)
+check("shown for an EllesmereUI window, it brings the HUD back", UIParent.alpha == 1)
+euiProxy:Hide()
+step(7)
+check("hidden again after that window closes", UIParent.alpha == 0)
+
+-- Escape asks a frame's IsShown, so an addon's own IsShown decides whether its frame counts as open
+local escMonitor = CreateFrame("Frame", "SomeAddonEscapeMonitor", UIParent)
+local monitorOpen = false
+function escMonitor:IsShown() return monitorOpen end
+table.insert(UISpecialFrames, "SomeAddonEscapeMonitor")
+step(0.5)
+check("a shown frame whose own IsShown says closed is not a window", UIParent.alpha == 0)
+monitorOpen = true
+step(0.5)
+check("once it says open, it brings the HUD back", UIParent.alpha == 1)
+monitorOpen = false
+escMonitor:Hide()
+step(7)
+check("hidden again once it closes", UIParent.alpha == 0)
+
 -- DynamicCam fading the UI in a situation, here at a mailbox: it eases UIParent, holding each step with its hook
 local function dcEase(to)
 	local from, peak = UIParent.alpha, 0

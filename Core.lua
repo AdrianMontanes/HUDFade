@@ -862,11 +862,21 @@ local WINDOWS = {
 	"ImmersionFrame",
 }
 
+-- Addons add helper frames to the window lists to hook Escape. One outside the UI (no parent) that takes no room
+-- on screen is not a window, even when it stays shown, like WIM's for its whisper windows (chat, not windows).
+local function helper(f)
+	if ask(f, "GetParent") ~= nil then return false end
+	return ask(f, "GetWidth") == 0 or ask(f, "GetHeight") == 0
+end
+
 local function shown(name)
 	local f = _G[name]
 	if type(f) ~= "table" then return false end
 	if f.which == "DEATH" then return false end -- the Release Spirit popup, see softReasons
-	return ask(f, "IsVisible") == true
+	if ask(f, "IsVisible") ~= true or helper(f) then return false end
+	-- Escape asks IsShown, which an addon can replace to say whether its frame counts as open.
+	if type(rawget(f, "IsShown")) == "function" then return ask(f, "IsShown") and true or false end
+	return true
 end
 
 -- Edit Mode or a UI addon's own mode for moving frames: returns which one is open, or nil.
