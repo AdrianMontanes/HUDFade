@@ -1154,7 +1154,7 @@ function HUDFade.Explain(skipTyping)
 		if DB.idleSeconds <= 0 then
 			causes[#causes + 1] = "Hide when idle is set to Never"
 		else
-			local detail = string.format("%d/%ds", idleFor, DB.idleSeconds)
+			local detail = string.format("%d/%gs", idleFor, DB.idleSeconds)
 			local keysHeld = {}
 			for k in pairs(held) do keysHeld[#keysHeld + 1] = k end
 			if #keysHeld > 0 then

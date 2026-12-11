@@ -1341,15 +1341,59 @@ pageBox.scripts.OnTextChanged(pageBox, true)
 check("typing in an address box puts the address back", pageBox.text:find("curseforge") ~= nil)
 CreateFrame = realCreate
 
--- The away slider stops at 2, 5, 10, 15, 20, 30, 45 and 60 minutes
-local sliders = {}
-for _, f in ipairs(frames) do
-	if f.scripts.OnValueChanged then sliders[#sliders + 1] = f end
+-- Sliders: the idle timer moves a second at a time, the AFK timer a minute at a time
+do
+	local sliders = {}
+	for _, f in ipairs(frames) do
+		if f.scripts.OnValueChanged then sliders[#sliders + 1] = f end
+	end
+	local sliderFor = {} -- setting -> the first slider that saves it
+	for _, f in ipairs(sliders) do
+		local before = {}
+		for k, v in pairs(HUDFadeDB) do before[k] = v end
+		f.scripts.OnValueChanged(f, 7)
+		for k, v in pairs(HUDFadeDB) do
+			if v ~= before[k] and not sliderFor[k] then sliderFor[k] = f end
+		end
+	end
+	check("the idle and AFK sliders move in steps of one", HUDFadeDB.idleSeconds == 7 and HUDFadeDB.awayMinutes == 7)
+
+	-- Typing a value: click it, type, press Enter
+	for _, f in ipairs(sliders) do
+		f.SetValue = function(self, v) self.scripts.OnValueChanged(self, v) end -- the game runs it for code too
+	end
+	local function typeInto(s, text, key)
+		s.valueButton.scripts.OnClick(s.valueButton)
+		local box
+		for _, f in ipairs(frames) do
+			if f.owner == s then box = f end
+		end
+		box.GetText = function() return text end
+		box.ClearFocus = function(self) self.scripts.OnEditFocusLost(self) end
+		box.scripts[key or "OnEnterPressed"](box)
+	end
+	typeInto(sliderFor.idleSeconds, "7,5")
+	check("typing 7,5 sets 7.5 s, between the slider's steps", HUDFadeDB.idleSeconds == 7.5)
+	typeInto(sliderFor.idleSeconds, "45", "OnEscapePressed")
+	check("Escape keeps the old value", HUDFadeDB.idleSeconds == 7.5)
+	typeInto(sliderFor.idleSeconds, "soon")
+	check("so does something that isn't a number", HUDFadeDB.idleSeconds == 7.5)
+	typeInto(sliderFor.idleSeconds, "2.25 s")
+	check("a unit after the number is fine, and seconds keep one decimal", HUDFadeDB.idleSeconds == 2.3)
+	typeInto(sliderFor.awayMinutes, "90")
+	check("a typed value can go past the slider's end", HUDFadeDB.awayMinutes == 90)
+	typeInto(sliderFor.awayMinutes, "99999")
+	check("up to a limit", HUDFadeDB.awayMinutes == 1440)
+	typeInto(sliderFor.hiddenAlpha, "12")
+	check("a typed percentage is saved as a share", HUDFadeDB.hiddenAlpha == 0.12)
+	typeInto(sliderFor.panSeconds, "150")
+	check("the pan speed can sit between the slider's stops", HUDFadeDB.panSeconds == 150)
+	for _, f in ipairs(sliders) do
+		f.SetValue = nil
+		f.scripts.OnValueChanged(f, 3)
+	end
+	HUDFadeDB.awayMinutes = 10
 end
-for _, f in ipairs(sliders) do f.scripts.OnValueChanged(f, 8) end
-local top = HUDFadeDB.awayMinutes
-for _, f in ipairs(sliders) do f.scripts.OnValueChanged(f, 3) end
-check("the away slider goes up to an hour in bigger steps", top == 60 and HUDFadeDB.awayMinutes == 10)
 
 -- Minimap button and addon compartment
 check("the minimap button is registered and shown",
@@ -2044,9 +2088,20 @@ check("it is once HUD-free screenshots is ticked", shown("PRINTSCREEN"))
 check("keys bound in Key Bindings show up", shown("SHIFT-P"))
 BINDINGS.PRINTSCREEN, BINDINGS["SHIFT-P"], HUDFadeDB.cleanPrintScreen = nil, nil, false
 check("the idle line says the mouse brings it back", shown("Moving the mouse brings it back."))
-check("both idle timers are there", shown("Hide when idle: ") and shown("Always hide when AFK: "))
-check("so are the camera pan and its speed", shown("Camera pan") and shown("Pan speed: ")
+check("both idle timers are there", shown("Hide when idle:") and shown("Always hide when AFK:"))
+check("so are the camera pan and its speed", shown("Camera pan") and shown("Pan speed:")
 	and shown("one turn every 3 min"))
+do
+	local away = HUDFadeDB.awayMinutes
+	HUDFadeDB.idleSeconds, HUDFadeDB.awayMinutes = 7.5, 90
+	SlashCmdList.HUDFADE("welcome")
+	check("typed times show as typed", shown("after 7.5 s") and shown("after 90 min"))
+	HUDFadeDB.awayMinutes = 120
+	SlashCmdList.HUDFADE("welcome")
+	check("and whole hours in hours", shown("after 2 hours"))
+	HUDFadeDB.idleSeconds, HUDFadeDB.awayMinutes = 5, away
+	SlashCmdList.HUDFADE("welcome")
+end
 check("the idle line says the camera turns once you're AFK",
 	shown("chat, and the camera turns slowly around your character until you're back."))
 check("and the Camera pan key is listed", shown("Camera pan (start / stop)"))

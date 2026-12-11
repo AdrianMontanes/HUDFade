@@ -1,5 +1,10 @@
 # HUD Fade
 
+## 1.8.0
+
+- Click the number on a slider to type your own value. This works on every slider: **Hide when idle**, **Always hide when AFK**, **Pan speed**, **Fade out**, **Fade in**, **Hidden opacity** and the pixel shift ones. Times can have decimals, like 7.5 seconds, and a typed value can go past the slider's end, like an AFK time of 90 minutes. Enter keeps it and Escape puts the old value back.
+- **Hide when idle** now moves a second at a time instead of five, and **Always hide when AFK** a minute at a time, from 1 to 60 minutes.
+
 ## 1.7.1
 
 - With WIM (WoW Instant Messenger) installed, the HUD now hides when you're idle. WIM keeps an invisible helper frame in the game's list of windows that close with Escape, so HUD Fade always saw a window open. Helper frames like it no longer count as open windows, whichever addon adds them.

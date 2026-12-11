@@ -103,13 +103,74 @@ local function checkbox(key, label, tip, y, x, onChange, master)
 	return cb
 end
 
+-- A number with at most two decimals and no trailing zeros: 2.5, 30, 0.25.
+local function num(v)
+	return (string.format("%.2f", v):gsub("%.?0+$", ""))
+end
+
+local function withUnit(v, unit)
+	return num(v) .. (unit == "%" and "%" or " " .. unit)
+end
+
+-- Clicking a slider's value opens a box to type it in. A typed value can go past the slider's ends, within these
+-- limits (in the units shown), and keeps this many decimals.
+local TYPED = {
+	idleSeconds = { unit = "s", min = 0, max = 3600, decimals = 1 },
+	awayMinutes = { unit = "min", min = 1, max = 1440, decimals = 1 },
+	panSeconds = { unit = "s per turn", min = 10, max = 3600, decimals = 0 },
+	fadeOut = { unit = "s", min = 0, max = 10, decimals = 2 },
+	fadeIn = { unit = "s", min = 0, max = 10, decimals = 2 },
+	hiddenAlpha = { unit = "%", min = 0, max = 90, decimals = 0 },
+	shiftPixels = { unit = "px", min = 1, max = 10, decimals = 0 },
+	shiftMinutes = { unit = "min", min = 0.5, max = 60, decimals = 1 },
+}
+
+-- One box for typing, moved to whichever slider's value was clicked.
+local typeBox
+local function openTypeBox(s, text, unit)
+	if not typeBox then
+		typeBox = CreateFrame("EditBox", nil, s:GetParent(), "InputBoxTemplate")
+		typeBox:SetSize(44, 18)
+		typeBox:SetAutoFocus(false)
+		typeBox:SetMaxLetters(7)
+		typeBox.owner, typeBox.cancel = false, false
+		typeBox.unit = typeBox:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		typeBox.unit:SetPoint("LEFT", typeBox, "RIGHT", 4, 0)
+		typeBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+		typeBox:SetScript("OnEscapePressed", function(self)
+			self.cancel = true
+			self:ClearFocus()
+		end)
+		-- Enter, another value clicked or the page closing keeps what was typed; Escape puts the old value back.
+		typeBox:SetScript("OnEditFocusLost", function(self)
+			local owner = self.owner
+			self.owner = false
+			self:Hide()
+			if owner then owner.typed(not self.cancel and self:GetText()) end
+		end)
+		typeBox:SetScript("OnHide", function(self) self:ClearFocus() end)
+	end
+	if typeBox.owner then typeBox:ClearFocus() end
+	typeBox:SetParent(s:GetParent())
+	typeBox:ClearAllPoints()
+	typeBox:SetPoint("LEFT", s.valueButton, "LEFT", 7, 0) -- its border reaches 5 px past its left edge
+	typeBox.owner, typeBox.cancel = s, false
+	typeBox.unit:SetText(unit)
+	typeBox:SetText(text)
+	typeBox:Show()
+	typeBox:SetFocus()
+	typeBox:HighlightText()
+end
+
 -- scale: the setting is the slider's value divided by this. Or a list of the values the slider stops at, in order
--- (then minV, maxV and step are ignored).
+-- (then minV, maxV and step are ignored). fmt: a function that words the value; without one it shows the unit.
 local function slider(key, label, minV, maxV, step, y, x, fmt, scale, tip)
 	local stops = type(scale) == "table" and scale or nil
 	if stops then minV, maxV, step, scale = 1, #stops, 1, 1 end
 	scale = scale or 1
+	local spec = TYPED[key]
 	local s = CreateFrame("Slider", nil, canvas, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	s.placing = false
 	s:SetPoint("TOPLEFT", (x or 16) + 4, y - 18)
 	s:SetSize(220, 16)
 	s:SetOrientation("HORIZONTAL")
@@ -127,11 +188,14 @@ local function slider(key, label, minV, maxV, step, y, x, fmt, scale, tip)
 	end
 	local title = canvas:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 	title:SetPoint("BOTTOMLEFT", s, "TOPLEFT", -4, 4)
+	title:SetText(label .. ":")
+	local valueText = canvas:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	valueText:SetPoint("LEFT", title, "RIGHT", 4, 0)
 	local function show(v)
-		local text = type(fmt) == "function" and fmt(v) or string.format(fmt, v)
-		title:SetText(label .. ": |cffffffff" .. text .. "|r")
+		valueText:SetText(fmt and fmt(v) or withUnit(v, spec.unit))
 	end
 	s:SetScript("OnValueChanged", function(self, v)
+		if self.placing then return end -- refresh moving the thumb to the saved value, which may sit between steps
 		v = math.floor(v / step + 0.5) * step
 		if stops then v = stops[math.max(1, math.min(#stops, v))] end
 		db()[key] = v / scale
@@ -140,6 +204,7 @@ local function slider(key, label, minV, maxV, step, y, x, fmt, scale, tip)
 	end)
 	s.refresh = function()
 		local v = (db()[key] or 0) * scale
+		s.placing = true
 		if stops then
 			local best = 1
 			for i, stop in ipairs(stops) do
@@ -149,7 +214,43 @@ local function slider(key, label, minV, maxV, step, y, x, fmt, scale, tip)
 		else
 			s:SetValue(v)
 		end
+		s.placing = false
 		show(v)
+	end
+
+	local button = CreateFrame("Button", nil, canvas)
+	button:SetPoint("TOPLEFT", valueText, -2, 3)
+	button:SetPoint("BOTTOMRIGHT", valueText, 2, -3)
+	button:SetScript("OnEnter", function(self)
+		valueText:SetTextColor(1, 0.82, 0)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(label, 1, 1, 1)
+		GameTooltip:AddLine("Click to type your own value, from " .. num(spec.min) .. " to "
+			.. withUnit(spec.max, spec.unit) .. ".", nil, nil, nil, true)
+		GameTooltip:Show()
+	end)
+	button:SetScript("OnLeave", function()
+		valueText:SetTextColor(1, 1, 1)
+		GameTooltip:Hide()
+	end)
+	button:SetScript("OnClick", function()
+		GameTooltip:Hide()
+		valueText:Hide()
+		button:Hide()
+		openTypeBox(s, num((db()[key] or 0) * scale), spec.unit)
+	end)
+	s.valueButton = button
+	s.typed = function(text)
+		local v = text and tonumber((text:gsub(",", "."):match("%-?%d*%.?%d+")))
+		if v then
+			local m = 10 ^ spec.decimals
+			db()[key] = math.max(spec.min, math.min(spec.max, math.floor(v * m + 0.5) / m)) / scale
+			HUDFade.Update()
+		end
+		valueText:SetTextColor(1, 1, 1)
+		valueText:Show()
+		button:Show()
+		s.refresh()
 	end
 	if tip then
 		s:SetScript("OnEnter", function(self)
@@ -165,6 +266,8 @@ local function slider(key, label, minV, maxV, step, y, x, fmt, scale, tip)
 		s:EnableMouse(on)
 		s:SetAlpha(on and 1 or 0.5)
 		title:SetAlpha(on and 1 or 0.5)
+		valueText:SetAlpha(on and 1 or 0.5)
+		button:EnableMouse(on)
 	end
 	widgets[#widgets + 1] = s
 	return s
@@ -195,10 +298,12 @@ local PRINT_TIP = "Your screenshot key hides the HUD for a moment, takes the pic
 	.. "There is also a separate key for this under Key Bindings > AddOns.\n\nScreenshots taken by other "
 	.. "apps, like NVIDIA's Alt+F1, can't hide the HUD: hide it first with your Hide UI key."
 
-local function idleText(v) return v == 0 and "Never" or string.format("after %d s", v) end
+local function idleText(v) return v == 0 and "Never" or "after " .. num(v) .. " s" end
 local IDLE_TIP = "After this long with no input, the HUD fades out. Moving, typing and using the mouse count as input"
-local function awayText(v) return v >= 60 and "after 1 hour" or string.format("after %d min", v) end
-local AWAY_STOPS = { 2, 5, 10, 15, 20, 30, 45, 60 }
+local function awayText(v)
+	if v % 60 == 0 then return v == 60 and "after 1 hour" or string.format("after %d hours", v / 60) end
+	return "after " .. num(v) .. " min"
+end
 local AWAY_TIP = "After this long with no input, the HUD hides even over an open window or chat box, and even with "
 	.. "Hide when idle set to Never. Combat still brings it back."
 
@@ -810,9 +915,9 @@ local function build()
 		.. "part, on the Elements page.", -256)
 
 	header("Idle", -296)
-	slider("idleSeconds", "Hide when idle", 0, 120, 5, -316, 16, idleText, nil,
+	slider("idleSeconds", "Hide when idle", 0, 120, 1, -316, 16, idleText, nil,
 		IDLE_TIP .. ", and so do the boxes below if ticked.")
-	slider("awayMinutes", "Always hide when AFK", nil, nil, nil, -316, 320, awayText, AWAY_STOPS, AWAY_TIP)
+	slider("awayMinutes", "Always hide when AFK", 1, 60, 1, -316, 320, awayText, nil, AWAY_TIP)
 	panMenu(-358, 16)
 	slider("panSeconds", "Pan speed", nil, nil, nil, -354, 320, panText, PAN_STOPS, PAN_SPEED_TIP)
 	note("Also counts as input:", -408)
@@ -861,9 +966,9 @@ local function build()
 		-562)
 
 	header("Fade", -602)
-	slider("fadeOut", "Fade out", 0, 3, 0.1, -622, 16, "%.1f s")
-	slider("fadeIn", "Fade in", 0, 1, 0.05, -622, 320, "%.2f s")
-	slider("hiddenAlpha", "Hidden opacity", 0, 50, 5, -672, 16, "%d%%", 100,
+	slider("fadeOut", "Fade out", 0, 3, 0.1, -622, 16)
+	slider("fadeIn", "Fade in", 0, 1, 0.05, -622, 320)
+	slider("hiddenAlpha", "Hidden opacity", 0, 50, 5, -672, 16, nil, 100,
 		"How much of the HUD stays visible while hidden: 0% is fully gone (true black on OLED), "
 		.. "higher leaves it faintly visible.")
 
@@ -881,8 +986,8 @@ local function build()
 		.. "and steps aside while you arrange frames in Edit Mode or a UI addon's own mover.", -40)
 	header("Pixel shift", -110)
 	checkbox("pixelShift", "Pixel shift (burn-in protection)", nil, -130, 16, shiftChanged)
-	slider("shiftPixels", "Distance", 1, 4, 1, -170, 16, function(v) return string.format("%d px", v) end)
-	slider("shiftMinutes", "Move every", 1, 10, 1, -170, 320, function(v) return string.format("%d min", v) end)
+	slider("shiftPixels", "Distance", 1, 4, 1, -170, 16)
+	slider("shiftMinutes", "Move every", 1, 10, 1, -170, 320)
 	note("The interface is also kept that distance in from the screen edges, so a frame you placed against an "
 		.. "edge never goes past it. Nothing is saved: each login starts from your own layout. Many OLED monitors "
 		.. "also shift the entire picture on their own; using both is fine. Type /hudfade shift now to see a move "
@@ -1060,8 +1165,8 @@ local function buildWelcome()
 	canvas = f
 	welcomeIntro = note("", -38, L, 508)
 	header("Idle", -74)
-	slider("idleSeconds", "Hide when idle", 0, 120, 5, -88, L, idleText, nil, IDLE_TIP .. ".")
-	slider("awayMinutes", "Always hide when AFK", nil, nil, nil, -88, R, awayText, AWAY_STOPS, AWAY_TIP)
+	slider("idleSeconds", "Hide when idle", 0, 120, 1, -88, L, idleText, nil, IDLE_TIP .. ".")
+	slider("awayMinutes", "Always hide when AFK", 1, 60, 1, -88, R, awayText, nil, AWAY_TIP)
 	panMenu(-130, L, 150)
 	slider("panSeconds", "Pan speed", nil, nil, nil, -126, R, panText, PAN_STOPS, PAN_SPEED_TIP)
 	-- Three lines long while the camera pan is on.
