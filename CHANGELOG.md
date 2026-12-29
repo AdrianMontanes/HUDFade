@@ -1,5 +1,9 @@
 # HUD Fade
 
+## 1.8.1
+
+- RareScanner: a rare's area on the minimap (shown by clicking the rare on the world map) and RareScanner's minimap icons now come back with the minimap after the HUD has been hidden. RareScanner clears them whenever it finds the minimap hidden, and drew them again only after a zone change.
+
 ## 1.8.0
 
 - Click the number on a slider to type your own value. This works on every slider: **Hide when idle**, **Always hide when AFK**, **Pan speed**, **Fade out**, **Fade in**, **Hidden opacity** and the pixel shift ones. Times can have decimals, like 7.5 seconds, and a typed value can go past the slider's end, like an AFK time of 90 minutes. Enter keeps it and Escape puts the old value back.

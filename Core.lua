@@ -177,6 +177,21 @@ local function hideMinimap()
 	end
 end
 
+-- RareScanner clears its minimap icons and rare areas when its 2 s check finds the minimap hidden, and draws them
+-- again only on a zone change. Its minimap module is private, but HereBeDragons keeps it as the owner of its icons.
+local function redrawRareScanner()
+	local lib = LibStub and LibStub("HereBeDragons-Pins-2.0", true)
+	local owners = lib and lib.minimapPinRegistry
+	if type(owners) ~= "table" then return end
+	for owner, icons in pairs(owners) do
+		if type(owner) == "table" and type(owner.RefreshAllData) == "function"
+			and type(owner.SetCameraAway) == "function" then
+			if type(icons) == "table" and next(icons) == nil then owner.RefreshAllData(true) end
+			return
+		end
+	end
+end
+
 local function showMinimap()
 	local m = Minimap
 	if not (m and minimapHiddenByUs) or not canTouch(m) then return end
@@ -184,6 +199,7 @@ local function showMinimap()
 	minimapBusy = true
 	pcall(m.Show, m)
 	minimapBusy = false
+	C_Timer.After(0, function() pcall(redrawRareScanner) end)
 end
 
 local function hookMinimap()

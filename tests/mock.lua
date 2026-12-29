@@ -317,8 +317,13 @@ function icon:Show() self.shown = true end
 function icon:Hide() self.shown = false end
 local broker = {}
 function broker:NewDataObject(_, obj) return obj end
+local hbdPins = {} -- HereBeDragons' minimap pins, which RareScanner draws its minimap icons with
 LibStub = setmetatable({}, {
-	__call = function(_, lib) return lib == "LibDBIcon-1.0" and icon or broker end,
+	__call = function(_, lib)
+		if lib == "LibDBIcon-1.0" then return icon end
+		if lib == "HereBeDragons-Pins-2.0" then return hbdPins end
+		return broker
+	end,
 })
 
 -- The game tooltip, which DynamicCam's Keep Tooltip makes ignore the UI's opacity
@@ -1781,6 +1786,34 @@ Minimap.over = false
 step(1.5)
 check("and goes again once the mouse leaves", Minimap.shown == false and Minimap.ignoring == false)
 E.SetMode("minimap", "hide")
+
+-- RareScanner clears its minimap icons and rare areas while the minimap is hidden and only draws them again on a
+-- zone change, so they are redrawn as the minimap comes back
+do
+	local icons, redraws = { rare = true }, 0
+	local rareScanner = {}
+	function rareScanner.SetCameraAway() end
+	function rareScanner.RefreshAllData(forced)
+		if forced and Minimap.shown then
+			redraws = redraws + 1
+			icons.rare = true
+		end
+	end
+	hbdPins.minimapPinRegistry = { TomTom = {}, [rareScanner] = icons }
+	wipe(icons) -- its check every 2 s found the minimap hidden
+	HUDFade.Show()
+	step(0.5)
+	check("RareScanner's minimap icons and areas are redrawn when the minimap comes back",
+		redraws == 1 and icons.rare == true)
+	HUDFade.Hide()
+	step(1.5)
+	HUDFade.Show()
+	step(0.5)
+	check("but not when they outlived a short hide", redraws == 1)
+	hbdPins.minimapPinRegistry = nil
+	HUDFade.Hide()
+	step(1.5)
+end
 
 -- A HUD-free screenshot leaves everything out
 E.SetMode("chat", "show")
